@@ -61,6 +61,9 @@
 #ifndef MASS_PROTON
 #define MASS_PROTON    1.6726219e-27 /* [kg] proton mass */
 #endif
+#ifndef SOLAR_IRRADIANCE_AU
+#define SOLAR_IRRADIANCE_AU 1361.0    /* [W/m^2] solar irradiance at 1 AU */
+#endif
 #ifndef CMB_TEMPERATURE
 #define CMB_TEMPERATURE      2.725 /* [K] cosmic microwave background temperature */
 #endif
