@@ -28,6 +28,7 @@ from typing import List
 %include "std_vector.i"
 %include "std_string.i"
 %template() std::vector<std::string>;
+%template() std::vector<double>;
 
 %include "simulation/dynamics/_GeneralModuleFiles/dynParamManager.i"
 %include "simulation/dynamics/_GeneralModuleFiles/dynamicObject.h"
@@ -61,5 +62,6 @@ from typing import List
 }
 
 %include "MJScene.h"
+%template(MJGeomInfoVector) std::vector<MJGeomInfo>;
 
 %include "architecture/msgPayloadDefCpp/MJSceneStateMsgPayload.h"

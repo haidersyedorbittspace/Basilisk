@@ -207,6 +207,47 @@ mjData* MJSpec::getMujocoData()
     return this->data.get();
 }
 
+std::vector<std::string> MJSpec::getBodyNames() const
+{
+    std::vector<std::string> names;
+    names.reserve(this->bodies.size());
+    std::transform(std::begin(this->bodies), std::end(this->bodies), std::back_inserter(names),
+                   [](const MJBody& b) { return b.getName(); });
+    return names;
+}
+
+std::string MJSpec::getBodyParentName(const std::string& bodyName) const
+{
+    int bodyId = mj_name2id(this->model.get(), mjOBJ_BODY, bodyName.c_str());
+    if (bodyId < 0) {
+        MJBasilisk::detail::logAndThrow("Tried to get parent of unknown body '" + bodyName + "'.");
+    }
+    int parentId = this->model->body_parentid[bodyId];
+    if (parentId == 0) return "world";
+    return std::string(this->model->names + this->model->name_bodyadr[parentId]);
+}
+
+std::vector<MJGeomInfo> MJSpec::getGeomInfos() const
+{
+    std::vector<MJGeomInfo> geoms;
+    auto m = this->model.get();
+
+    for (int i = 0; i < m->ngeom; i++) {
+        int bodyId = m->geom_bodyid[i];
+        if (bodyId == 0) continue;
+
+        auto& info = geoms.emplace_back();
+        info.bodyName = std::string(m->names + m->name_bodyadr[bodyId]);
+        info.type = m->geom_type[i];
+        std::copy_n(m->geom_size + i * 3, 3, std::begin(info.size));
+        std::copy_n(m->geom_pos  + i * 3, 3, std::begin(info.pos));
+        std::copy_n(m->geom_quat + i * 4, 4, std::begin(info.quat));
+        std::transform(m->geom_rgba + i * 4, m->geom_rgba + (i + 1) * 4, std::begin(info.rgba),
+                       [](float v) { return static_cast<double>(v); });
+    }
+    return geoms;
+}
+
 bool MJSpec::hasActuator(const std::string& name)
 {
     return std::find_if(std::begin(actuators), std::end(actuators), [&](auto&& obj) {
