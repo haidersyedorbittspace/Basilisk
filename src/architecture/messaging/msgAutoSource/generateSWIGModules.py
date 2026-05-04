@@ -158,6 +158,116 @@ def parseMetaJson(meta: dict, targetStructName: str, recorderPropertyRollback: b
     )
 
 
+def _normalizedTypeName(typeName: str) -> str:
+    """Normalize a C++ type spelling for simple generated comparisons."""
+    return "".join(typeName.split())
+
+
+def _canUseOperatorEqual(typeName: str) -> bool:
+    """Return whether generated comparison can rely on ``operator==``."""
+    typeName = _normalizedTypeName(typeName)
+    if typeName in C_TYPE_TO_NPY_ENUM or typeName in _INT_CTYPES or typeName in _FLOAT_CTYPES:
+        return True
+    if typeName in {"bool", "std::string"}:
+        return True
+    if typeName.startswith("std::vector<") and typeName.endswith(">"):
+        elementType = typeName[len("std::vector<"):-1]
+        return _canUseOperatorEqual(elementType)
+    return False
+
+
+def _appendPayloadComparison(
+    lines: list[str],
+    field: dict,
+    lhsExpr: str,
+    rhsExpr: str,
+    indent: str = "    ",
+    loopDepth: int = 0,
+) -> bool:
+    """Append C++ statements that compare a field and return ``false`` on mismatch."""
+    kind = field["kind"]
+
+    if kind in ("primitive", "enum"):
+        lines.append(f"{indent}if (!({lhsExpr} == {rhsExpr})) {{")
+        lines.append(f"{indent}    return false;")
+        lines.append(f"{indent}}}")
+        return True
+
+    if kind == "array":
+        lhsElement = lhsExpr
+        rhsElement = rhsExpr
+        for dimOffset, dim in enumerate(field["shape"]):
+            loopIndex = f"i{loopDepth + dimOffset}"
+            lines.append(f"{indent}for (int {loopIndex} = 0; {loopIndex} < {dim}; ++{loopIndex}) {{")
+            indent += "    "
+            lhsElement += f"[{loopIndex}]"
+            rhsElement += f"[{loopIndex}]"
+        allFieldsSupported = _appendPayloadComparison(
+            lines,
+            field["element"],
+            lhsElement,
+            rhsElement,
+            indent,
+            loopDepth + len(field["shape"]),
+        )
+        for _ in field["shape"]:
+            indent = indent[:-4]
+            lines.append(f"{indent}}}")
+        return allFieldsSupported
+
+    if kind == "struct":
+        for subfield in field.get("fields", []):
+            name = subfield["name"]
+            if not _appendPayloadComparison(
+                lines,
+                subfield,
+                f"{lhsExpr}.{name}",
+                f"{rhsExpr}.{name}",
+                indent,
+                loopDepth,
+            ):
+                return False
+        return True
+
+    if kind == "unknown":
+        typeName = field.get("ctype", "")
+        if _normalizedTypeName(typeName).startswith("Eigen::"):
+            rowCheck = f"{lhsExpr}.rows() != {rhsExpr}.rows()"
+            colCheck = f"{lhsExpr}.cols() != {rhsExpr}.cols()"
+            lines.append(f"{indent}if ({rowCheck} || {colCheck}) {{")
+            lines.append(f"{indent}    return false;")
+            lines.append(f"{indent}}}")
+            lines.append(f"{indent}if (({lhsExpr}.array() != {rhsExpr}.array()).any()) {{")
+            lines.append(f"{indent}    return false;")
+            lines.append(f"{indent}}}")
+            return True
+        if _canUseOperatorEqual(typeName):
+            lines.append(f"{indent}if (!({lhsExpr} == {rhsExpr})) {{")
+            lines.append(f"{indent}    return false;")
+            lines.append(f"{indent}}}")
+            return True
+
+    lines.append(f"{indent}return false;")
+    return False
+
+
+def _generatePayloadEquality(meta: dict, payloadType: str) -> str:
+    """Generate field-wise C++ equality used by record-on-change recorders."""
+    lines = ["%inline %{", f"inline bool payloadsAreEqual(const {payloadType}& lhs, const {payloadType}& rhs) {{"]
+    allFieldsSupported = True
+    for field in meta.get("fields", []):
+        name = field["name"]
+        if not _appendPayloadComparison(lines, field, f"lhs.{name}", f"rhs.{name}"):
+            allFieldsSupported = False
+            break
+    if allFieldsSupported:
+        lines.append("    return true;")
+    lines.append("}")
+    lines.append("%}")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def _fieldRwTypes(field: dict) -> tuple[str, str] | None:
     """
     Return the (read_type, write_type) Python type annotation strings for *field*,
@@ -368,6 +478,7 @@ if __name__ == "__main__":
         meta = json.load(f)
 
     extraContent = parseMetaJson(meta, payloadTypeName, recorderPropertyRollback)
+    extraContent += _generatePayloadEquality(meta, payloadTypeName)
     extraPythonContent = _generateExtendBlock(meta, payloadTypeName)
     extraShadowFeature = _generateShadowInit(meta, payloadTypeName)
 

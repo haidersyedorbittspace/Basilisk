@@ -49,6 +49,20 @@ Here ``minUpdateTime`` is the minimum time interval that must pass before this r
 
 In the full script above, the recorder module ``msgRec`` is set up to record the message at the ``dynamicsTask`` update rate.  In contrast, the module ``msgRec20`` is setup to record the message only after 20s have passed.  Note that the ``minUpdateTime`` argument must be provided again in nano-seconds.
 
+The minimum recorder update time can also be changed after the simulation is stopped and before it is continued.  For example, assume a message recorder ``scRec`` should use a new minimum update time ``newMinUpdateTime`` for the next segment of the simulation.  This is done with::
+
+    scRec.updateTimeInterval(newMinUpdateTime)
+
+After this call, the next eligible recording time is recomputed from the last eligible recorder update using the updated interval.  For normal recording this is the last recorded message time.  For change-only recording this can be the last time the recorder checked the payload, even if the payload was unchanged and no record was stored.  If the updated interval has already elapsed when the simulation continues, the recorder samples on its next task execution.
+
+The recorder can also be configured to record only when the message payload content changes.  In this mode the first eligible recorder update is saved, and subsequent eligible updates are saved only when the payload data differs from the last recorded payload.  The ``minUpdateTime`` value is still respected while this mode is active, including eligible updates where the payload is unchanged.  For example, assume a message recorder ``scRec`` has already been set up.  Change-only recording is enabled with::
+
+    scRec.recordOnChange()
+
+To turn off this mode use ``scRec.recordOnChange(False)``.  The default argument of this method is ``True``.
+
+This change-only mode can only skip records when the message payload fields can be compared directly.  If a payload contains an unknown field type, or a pointer field such as an image buffer pointer, then Basilisk cannot determine whether the pointed-to or unknown content has changed.  In that case the recorder treats the payload as changed and records the message at the prescribed ``minUpdateTime`` interval.
+
 That is all that is required to set up message recording.  Next the code initializes the simulation and executes it.
 
 
