@@ -34,8 +34,14 @@ from Basilisk.architecture.swig_common_model import *
 %include "swig_eigen.i"
 %include "swig_conly_data.i"
 %include "sys_model.i"
-%include "albedo.h"
 
+// Explicitly instantiate std::vector for PatchResult
+namespace std {
+    %template(VectorPatchResult) vector<PatchResult>;
+}
+
+%include "simulation/environment/_GeneralModuleFiles/planetRadiationBase.h"
+%include "albedo.h"
 %include "architecture/msgPayloadDefC/SpicePlanetStateMsgPayload.h"
 struct SpicePlanetStateMsg_C;
 %include "architecture/msgPayloadDefC/AlbedoMsgPayload.h"

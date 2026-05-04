@@ -1,0 +1,3 @@
+- Added Earth Radiation Pressure model with :ref:`earthRadiationModel` module.
+- Added :ref:`planetRadiationBase` base class for planet radiation models and albedo.
+- Updated :ref:`albedo` module to use new planetRadiationBase.
