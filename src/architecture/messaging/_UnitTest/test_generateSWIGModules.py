@@ -125,6 +125,7 @@ def test_payload_equality_conservatively_records_unsupported_fields():
     meta = {
         "fields": [
             {"name": "frameNumber", "kind": "primitive", "ctype": "int"},
+            {"name": "imagePointer", "kind": "pointer", "ctype": "void *"},
             {
                 "name": "vizEventReplies",
                 "kind": "unknown",
@@ -137,5 +138,7 @@ def test_payload_equality_conservatively_records_unsupported_fields():
     generated = _generatePayloadEquality(meta, "VizUserInputMsgPayload")
 
     assert "if (!(lhs.frameNumber == rhs.frameNumber))" in generated
+    assert "lhs.imagePointer == rhs.imagePointer" not in generated
+    assert "lhs.vizEventReplies == rhs.vizEventReplies" not in generated
     assert "return true;" not in generated
     assert "lhs.lateField" not in generated
